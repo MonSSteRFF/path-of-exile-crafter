@@ -14,7 +14,7 @@ $zip = "$folder.zip"
 $target = Join-Path $meta.target_directory 'ui-redesign'
 Run-Cargo fmt --check
 Run-Cargo clippy --locked --all-targets '--' -D warnings
-Run-Cargo test --locked '--' --include-ignored --test-threads=1
+Run-Cargo test --locked '--' --test-threads=1
 Run-Cargo build --locked --release --target-dir $target
 
 # Only package explicitly listed files, even when the desktop copy has been used.

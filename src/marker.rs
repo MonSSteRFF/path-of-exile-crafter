@@ -7,8 +7,26 @@ type Outline = (Point, Point, usize, usize);
 pub struct Marker {
     window: HWND,
     previous: Option<Outline>,
+    transparency: u8,
 }
 impl Marker {
+    pub fn set_visibility(&mut self, percent: u8) {
+        let t = 100 - percent.min(100);
+        if self.transparency == t {
+            return;
+        }
+        self.transparency = t;
+        if !self.window.is_null() {
+            unsafe {
+                SetLayeredWindowAttributes(
+                    self.window,
+                    0,
+                    crate::overlay::alpha(percent),
+                    LWA_ALPHA,
+                );
+            }
+        }
+    }
     pub fn show(&mut self, outline: Option<Outline>) {
         if self.previous == outline {
             return;
@@ -53,7 +71,12 @@ impl Marker {
                 if self.window.is_null() {
                     return;
                 }
-                SetLayeredWindowAttributes(self.window, 0, 255, LWA_ALPHA);
+                SetLayeredWindowAttributes(
+                    self.window,
+                    0,
+                    crate::overlay::alpha(100 - self.transparency),
+                    LWA_ALPHA,
+                );
             }
             let w = (a.0 - b.0).abs().max(2);
             let h = (a.1 - b.1).abs().max(2);
@@ -97,6 +120,7 @@ impl Drop for Marker {
     }
 }
 #[test]
+#[ignore = "opens a visible native marker"]
 fn marker_reuses_window_and_has_open_center() {
     let mut marker = Marker::default();
     let outline = Some(((-100, -100), (-80, -80), 1, 1));

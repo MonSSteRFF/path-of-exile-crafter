@@ -456,9 +456,26 @@ impl App {
         });
         card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.strong(t("Курсор и задержки", "Cursor and delays"));
             ui.add_enabled_ui(self.worker.is_none(), |ui| {
-                timing_settings(ui, &mut self.cfg, en);
+                let timing = |ui: &mut Ui, cfg: &mut Config| {
+                    ui.strong(t("Курсор и задержки", "Cursor and delays"));
+                    timing_settings(ui, cfg, en);
+                };
+                if ui.available_width() >= 620. {
+                    ui.columns(2, |cols| {
+                        timing(&mut cols[0], &mut self.cfg);
+                        visibility_settings(
+                            &mut cols[1],
+                            &mut self.cfg.visibility,
+                            en,
+                            &mut self.sample,
+                        );
+                    });
+                } else {
+                    timing(ui, &mut self.cfg);
+                    ui.separator();
+                    visibility_settings(ui, &mut self.cfg.visibility, en, &mut self.sample);
+                }
             });
         });
         card(ui).show(ui, |ui| {
@@ -1269,6 +1286,68 @@ fn footprint_preview(ui: &mut Ui, [width, height]: [u8; 2], en: bool) {
     let label = tr(en, "Занято клеток", "Occupied slots");
     response.on_hover_text(format!("{label}  {}  ({width} × {height})", width * height));
 }
+fn visibility_settings(
+    ui: &mut Ui,
+    v: &mut overlay::Visibility,
+    en: bool,
+    sample: &mut Option<overlay::Sample>,
+) {
+    let t = |ru, us| tr(en, ru, us);
+    ui.strong(t("Прозрачность", "Transparency"));
+    muted(
+        ui,
+        t(
+            "Наведите на глаз для просмотра. Чем выше процент, тем заметнее элемент. При 0% фон скрыт, но защищает игру от кликов.",
+            "Hover over an eye to preview. Higher values are more visible. At zero the selection background still captures clicks.",
+        ),
+    );
+    let width = ui.available_width();
+    eframe::egui::Grid::new("visibility")
+        .spacing([8., 7.])
+        .show(ui, |ui| {
+            ui.spacing_mut().slider_width = (width - 245.).clamp(42., 160.);
+            for (i, (label, value, max)) in [
+                (t("Окно при крафте", "Craft window"), &mut v.craft, 100),
+                (t("Сквозные клики", "Click through"), &mut v.manual, 100),
+                (t("Поиск валюты", "Currency scan"), &mut v.scan, 100),
+                (t("Выбор точки", "Point picker"), &mut v.picking, 100),
+                (t("Фон выбора слотов", "Slot shading"), &mut v.shade, 95),
+                (
+                    t("Фон выбора точки", "Point shading"),
+                    &mut v.point_shade,
+                    95,
+                ),
+                (t("Рамка и сетка", "Border and grid"), &mut v.lines, 100),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let (rect, eye) = ui.allocate_exact_size(vec2(20., 22.), Sense::hover());
+                let center = rect.center();
+                let color = if eye.hovered() {
+                    ui.visuals().selection.stroke.color
+                } else {
+                    ui.visuals().text_color()
+                };
+                ui.painter().add(Shape::ellipse_stroke(
+                    center,
+                    vec2(8., 5.),
+                    Stroke::new(1.4_f32, color),
+                ));
+                ui.painter().circle_filled(center, 2.4, color);
+                if eye.hovered() {
+                    *sample = Some(match i {
+                        0..=3 => overlay::Sample::Window(*value),
+                        4 | 5 => overlay::Sample::Shade(*value),
+                        _ => overlay::Sample::Lines,
+                    });
+                }
+                ui.label(label);
+                ui.add(Slider::new(value, 0..=max).suffix("%"));
+                ui.end_row();
+            }
+        });
+}
 fn timing_settings(ui: &mut Ui, cfg: &mut Config, en: bool) -> Response {
     let t = |ru, us| tr(en, ru, us);
     ui.checkbox(&mut cfg.turbo, "i am speed mode (localexile)");
@@ -1352,6 +1431,48 @@ fn speed_row(ui: &mut Ui, turbo: &mut bool, turbo_tab: &mut u64, en: bool) -> Re
     }).response
 }
 
+#[test]
+fn visibility_preview_tracks_hover_without_changing_settings() {
+    let ctx = Context::default();
+    configure(&ctx);
+    let mut v = overlay::Visibility {
+        shade: 35,
+        ..Default::default()
+    };
+    let mut draw = |pos: Pos2| {
+        let mut sample = None;
+        let out = ctx.run(
+            RawInput {
+                events: vec![Event::PointerMoved(pos)],
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().show(ctx, |ui| {
+                    ui.set_width(300.);
+                    visibility_settings(ui, &mut v, false, &mut sample);
+                });
+            },
+        );
+        (sample, out)
+    };
+    let away = pos2(500., 500.);
+    draw(away);
+    let eyes: Vec<_> = draw(away)
+        .1
+        .shapes
+        .into_iter()
+        .filter_map(|s| match s.shape {
+            Shape::Ellipse(e) if e.radius == vec2(8., 5.) => Some(e.center),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(eyes.len(), 7);
+    assert!(matches!(draw(eyes[0]).0, Some(overlay::Sample::Window(40))));
+    assert!(matches!(draw(eyes[4]).0, Some(overlay::Sample::Shade(35))));
+    assert!(matches!(draw(eyes[6]).0, Some(overlay::Sample::Lines)));
+    assert!(draw(away).0.is_none());
+    assert_eq!(v.shade, 35);
+}
 #[test]
 fn timing_columns_fit_and_preserve_both_modes() {
     let ctx = Context::default();

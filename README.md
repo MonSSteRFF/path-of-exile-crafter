@@ -4,7 +4,7 @@
 
 Приложение для Windows, которое автоматизирует крафт в Path of Exile 1. Разработано для игры с локальным сервером [LocalExile](https://github.com/LocalExile/LocalExile).
 
-> **Возможна блокировка аккаунта.** PoE Crafter не связан с Grinding Gear Games (GGG). Компания не разрабатывает и не одобряет приложение. Автоматизация крафта на официальных серверах нарушает [правила Path of Exile](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy). Не используйте программу на серверах GGG.
+> **Возможна блокировка аккаунта.** PoE Crafter не связан с Grinding Gear Games (GGG). Компания не разрабатывает и не одобряет приложение. Автоматизация крафта на официальных серверах без предварительного письменного разрешения GGG нарушает [правила Path of Exile](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) (п. 7, подп. c). Не используйте программу на серверах GGG.
 
 Настройки и пресеты автоматически сохраняются в `presets.json` рядом с программой. В папку `saves` можно экспортировать отдельные пресеты в Markdown.
 

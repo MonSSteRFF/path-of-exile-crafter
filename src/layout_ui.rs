@@ -363,7 +363,7 @@ impl App {
                         self.marker.show(None);
                         let template = game.map(|b| selection::panel_grid(b, inventory, quad));
                         self.selection =
-                            Some((id, selection::begin(g, template, en, ui.ctx().clone())));
+                            Some((id, selection::begin(g, template, en, ui.ctx().clone(),self.cfg.visibility)));
                     }
                 }
             });

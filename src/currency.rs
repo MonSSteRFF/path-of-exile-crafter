@@ -253,7 +253,7 @@ impl Scanner {
 }
 impl crate::App {
     pub fn scan_currency(&mut self, frame: &eframe::Frame) {
-        match crate::overlay::CraftOverlay::start(frame) {
+        match crate::overlay::CraftOverlay::start(frame, self.cfg.visibility.scan) {
             Ok(window) => self.overlay = Some(window),
             Err(error) => {
                 self.fail(error);

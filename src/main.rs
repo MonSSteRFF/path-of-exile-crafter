@@ -34,6 +34,7 @@ struct Config {
     light: bool,
     topmost: bool,
     en: bool,
+    visibility: overlay::Visibility,
     motion: motion::Settings,
     turbo: bool,
     #[serde(deserialize_with = "hotkeys::deserialize")]
@@ -49,6 +50,7 @@ impl Default for Config {
             light: false,
             topmost: false,
             en: false,
+            visibility: Default::default(),
             motion: Default::default(),
             turbo: false,
             bindings: hotkeys::defaults(),
@@ -91,6 +93,8 @@ struct App {
     status: Arc<Mutex<Status>>,
     worker: Option<CraftWorker>,
     overlay: Option<overlay::CraftOverlay>,
+    sample: Option<overlay::Sample>,
+    sample_window: Option<overlay::Preview>,
     paused: Option<Job>,
     message: String,
     last_report: String,
@@ -167,6 +171,8 @@ impl App {
             status: Default::default(),
             worker: None,
             overlay: None,
+            sample: None,
+            sample_window: None,
             paused: None,
             message,
             last_report: String::new(),
@@ -282,7 +288,7 @@ impl App {
         }
         // A manually enabled overlay already owns the original window styles.
         if self.overlay.is_none() {
-            match overlay::CraftOverlay::start(frame) {
+            match overlay::CraftOverlay::start(frame, self.cfg.visibility.craft) {
                 Ok(overlay) => self.overlay = Some(overlay),
                 Err(error) => {
                     self.fail(error);
@@ -354,6 +360,10 @@ impl App {
         log::checkpoint(false);
         c.request_repaint_after(Duration::from_millis(25));
         let (mut hit, captured) = hotkeys::poll();
+        self.sample = None;
+        if hit.iter().any(|&v| v) {
+            self.sample_window = None;
+        }
         if let Some(i) = self.binding {
             hit = [false; 3];
             if self.page != Page::Settings || !c.input(|i| i.focused) {
@@ -481,7 +491,7 @@ impl App {
             if self.overlay.is_some() {
                 self.overlay = None;
             } else {
-                match overlay::CraftOverlay::start(frame) {
+                match overlay::CraftOverlay::start(frame, self.cfg.visibility.manual) {
                     Ok(window) => self.overlay = Some(window),
                     Err(e) => self.message = e,
                 }
@@ -496,15 +506,28 @@ impl App {
         let s = self.status.lock().unwrap().clone();
 
         self.draw(c, &s, running, paused, &mut start, &mut stop);
+        if start || self.overlay.is_some() || self.page != Page::Settings || !c.input(|i| i.focused)
+        {
+            self.sample = None;
+        }
+        if self.sample_window.as_ref().map(|p| p.sample) != self.sample {
+            self.sample_window = None;
+            self.sample_window = self
+                .sample
+                .and_then(|sample| overlay::Preview::new(frame, sample));
+        }
         if let Err(e) = self.persist() {
             self.message = e.to_string()
         }
         if self.capture.is_some() && !running && !stop {
             self.marker.show(None);
-            match overlay::CraftOverlay::start(frame) {
+            match overlay::CraftOverlay::start(frame, self.cfg.visibility.picking) {
                 Ok(window) => {
                     self.overlay = Some(window);
-                    self.picking = Some((self.capture.take().unwrap(), selection::pick_point()));
+                    self.picking = Some((
+                        self.capture.take().unwrap(),
+                        selection::pick_point(self.cfg.visibility.point_shade),
+                    ));
                 }
                 Err(e) => {
                     self.capture = None;
@@ -526,12 +549,17 @@ impl App {
             self.start(frame)
         }
         let outline = self.show_grid.and_then(|g| g.bounds.map(|b| (g, b)));
-        self.marker.show(if let Some((g, [a, b])) = outline {
-            Some((a, b, g.columns, g.rows))
-        } else {
-            self.preview
-                .map(|(x, y)| ((x - 10, y - 10), (x + 10, y + 10), 1, 1))
-        });
+        self.marker.set_visibility(self.cfg.visibility.lines);
+        self.marker
+            .show(if self.sample == Some(overlay::Sample::Lines) {
+                let (x, y) = input::cursor();
+                Some(((x - 150, y - 70), (x - 30, y + 50), 4, 4))
+            } else if let Some((g, [a, b])) = outline {
+                Some((a, b, g.columns, g.rows))
+            } else {
+                self.preview
+                    .map(|(x, y)| ((x - 10, y - 10), (x + 10, y + 10), 1, 1))
+            });
     }
 }
 impl eframe::App for App {

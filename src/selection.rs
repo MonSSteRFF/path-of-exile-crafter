@@ -14,7 +14,13 @@ use windows_sys::Win32::{
 
 pub type Session = thread::JoinHandle<Result<Option<Grid>, String>>;
 
-pub fn begin(grid: Grid, template: Option<Grid>, en: bool, ctx: eframe::egui::Context) -> Session {
+pub fn begin(
+    grid: Grid,
+    template: Option<Grid>,
+    en: bool,
+    ctx: eframe::egui::Context,
+    visibility: crate::overlay::Visibility,
+) -> Session {
     let owner = unsafe { GetActiveWindow() } as usize;
     thread::spawn(move || {
         let owner = owner as HWND;
@@ -24,7 +30,7 @@ pub fn begin(grid: Grid, template: Option<Grid>, en: bool, ctx: eframe::egui::Co
         unsafe {
             ShowWindowAsync(owner, SW_HIDE);
         }
-        let result = std::panic::catch_unwind(|| unsafe { select(grid, template, en) })
+        let result = std::panic::catch_unwind(|| unsafe { select(grid, template, en, visibility) })
             .unwrap_or_else(|_| Err("Ошибка разметки".into()));
         unsafe {
             ShowWindowAsync(owner, SW_SHOW);
@@ -38,7 +44,7 @@ pub fn begin(grid: Grid, template: Option<Grid>, en: bool, ctx: eframe::egui::Co
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
-struct Window(HWND);
+pub(crate) struct Window(HWND);
 impl Drop for Window {
     fn drop(&mut self) {
         unsafe {
@@ -196,10 +202,15 @@ fn selected_area(template: Grid, [(x, y), (right, bottom)]: [Point; 2]) -> Grid 
     }
 }
 
-unsafe fn select(mut grid: Grid, template: Option<Grid>, en: bool) -> Result<Option<Grid>, String> {
+unsafe fn select(
+    mut grid: Grid,
+    template: Option<Grid>,
+    en: bool,
+    visibility: crate::overlay::Visibility,
+) -> Result<Option<Grid>, String> {
     unsafe {
         let t = |ru: &'static str, us: &'static str| if en { us } else { ru };
-        let (cover, desktop) = cover(26)?;
+        let (cover, desktop) = cover(crate::overlay::alpha(visibility.shade))?;
         let (left, top) = desktop[0];
         let flags = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
         let panel = Window(CreateWindowExW(
@@ -260,6 +271,7 @@ unsafe fn select(mut grid: Grid, template: Option<Grid>, en: bool) -> Result<Opt
         ShowWindow(cover.0, SW_SHOW);
         SetForegroundWindow(cover.0);
         let mut marker = Marker::default();
+        marker.set_visibility(visibility.lines);
         let mut drag: Option<Drag> = None;
         grid.enabled = true;
         grid.bounds = None;
@@ -372,7 +384,7 @@ unsafe fn select(mut grid: Grid, template: Option<Grid>, en: bool) -> Result<Opt
 #[ignore = "opens a temporary Windows selection surface"]
 fn native_selection() {
     unsafe {
-        let session = thread::spawn(|| select(Grid::default(), None, false));
+        let session = thread::spawn(|| select(Grid::default(), None, false, Default::default()));
         let mut cover = null_mut();
         for _ in 0..100 {
             cover = FindWindowW(windows_sys::w!("PoeAreaSelection"), null());
@@ -385,7 +397,7 @@ fn native_selection() {
         let panel = FindWindowW(windows_sys::w!("PoeGridPanel"), null());
         let mut alpha = 0;
         GetLayeredWindowAttributes(cover, null_mut(), &mut alpha, null_mut());
-        assert_eq!(alpha, 26);
+        assert_eq!(alpha, 1);
         assert_eq!(
             GetWindowLongW(cover, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT,
             0
@@ -443,6 +455,19 @@ fn draw_and_move() {
     assert_eq!(moved, [(300, 350), (500, 500)]);
 }
 
+pub(crate) fn preview_shade(value: u8) -> Result<Window, String> {
+    let (window, _) = cover(crate::overlay::alpha(value))?;
+    unsafe {
+        let style = GetWindowLongW(window.0, GWL_EXSTYLE) as u32;
+        SetWindowLongW(
+            window.0,
+            GWL_EXSTYLE,
+            (style | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) as i32,
+        );
+        ShowWindow(window.0, SW_SHOWNOACTIVATE);
+    }
+    Ok(window)
+}
 fn cover(alpha: u8) -> Result<(Window, [Point; 2]), String> {
     unsafe {
         let left = GetSystemMetrics(SM_XVIRTUALSCREEN);
@@ -457,7 +482,7 @@ fn cover(alpha: u8) -> Result<(Window, [Point; 2]), String> {
                 lpfnWndProc: Some(procedure),
                 lpszClassName: class,
                 hCursor: LoadCursorW(null_mut(), IDC_CROSS),
-                hbrBackground: CreateSolidBrush(0x00ffbb44),
+                hbrBackground: CreateSolidBrush(0),
                 ..std::mem::zeroed()
             };
             RegisterClassW(&wc);
@@ -493,9 +518,9 @@ fn cover(alpha: u8) -> Result<(Window, [Point; 2]), String> {
     }
 }
 pub type PointSession = thread::JoinHandle<Result<Option<Point>, String>>;
-pub fn pick_point() -> PointSession {
-    thread::spawn(|| unsafe {
-        let (cover, _) = cover(2)?;
+pub fn pick_point(shade: u8) -> PointSession {
+    thread::spawn(move || unsafe {
+        let (cover, _) = cover(crate::overlay::alpha(shade))?;
         ShowWindow(cover.0, SW_SHOW);
         SetForegroundWindow(cover.0);
         let mut pressed = None;
