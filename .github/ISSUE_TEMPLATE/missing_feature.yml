@@ -1,0 +1,15 @@
+name: Новая возможность или доработка
+description: Одно предложение на задачу
+labels: ["enhancement"]
+body:
+  - type: textarea
+    attributes:
+      label: Чего не хватает?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Как это должно работать?
+      description: Приведите пример предмета, сценарий и ожидаемый результат.
+    validations:
+      required: true
