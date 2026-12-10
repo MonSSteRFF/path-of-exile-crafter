@@ -1,0 +1,18 @@
+name: Bug report
+description: Report incorrect behavior or a crash
+labels: ["bug"]
+body:
+  - type: textarea
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How can we reproduce it?
+      description: Include Crafter and LocalExile versions, settings and steps.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Screenshot or sanitized log excerpt
