@@ -141,13 +141,6 @@ pub fn focus_game() -> Result<(), String> {
         Err("Windows не передала фокус Path of Exile".into())
     }
 }
-#[test]
-#[ignore = "activates an open Path of Exile window without clicking"]
-fn activate_open_game() {
-    focus_game().unwrap();
-    sleep(Duration::from_millis(350));
-    assert!(game());
-}
 fn key(k: u8, on: bool) {
     unsafe { keybd_event(k, 0, if on { 0 } else { KEYEVENTF_KEYUP }, 0) }
 }
